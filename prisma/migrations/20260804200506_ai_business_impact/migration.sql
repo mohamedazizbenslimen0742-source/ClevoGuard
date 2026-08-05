@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "AiAnalysisType" ADD VALUE 'BUSINESS_IMPACT';

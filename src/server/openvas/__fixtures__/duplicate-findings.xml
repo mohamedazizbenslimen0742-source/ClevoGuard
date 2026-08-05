@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<report id="11111111-2222-3333-4444-555555555555" format_id="a994b278-1f62-11e1-96ac-406186ea4fc5" extension="xml" content_type="text/xml">
+  <report id="11111111-2222-3333-4444-555555555555">
+    <scan_start>2026-08-02T21:32:00Z</scan_start>
+    <scan_end>2026-08-02T22:14:00Z</scan_end>
+    <results max="100" start="1">
+    <result id="d-0001">
+      <name>Constat repete</name>
+      <host>10.10.20.13<asset asset_id="a-d-0001"/><hostname>lab03.lab.invalid</hostname></host>
+      <port>443/tcp</port>
+      <nvt oid="1.3.6.1.4.1.25623.1.0.444444">
+        <type>nvt</type>
+        <name>Constat repete</name>
+        <family>General</family>
+        <cvss_base>5.0</cvss_base>
+        <refs>
+
+          <ref type="url" id="https://securite.lab.invalid/avis/d-0001"/>
+        </refs>
+        <tags>cvss_base_vector=AV:N/AC:L/Au:N/C:P/I:P/A:P|summary=Premiere occurrence.|impact=Impact modere.|solution=Corriger la configuration.|solution_type=VendorFix</tags>
+        <solution type="VendorFix">Corriger la configuration.</solution>
+      </nvt>
+      <threat>Medium</threat>
+      <severity>5.0</severity>
+      <qod><value>80</value><type>remote_banner</type></qod>
+      <description>Premiere observation</description>
+    </result>
+    <result id="d-0002">
+      <name>Constat repete</name>
+      <host>10.10.20.13<asset asset_id="a-d-0002"/><hostname>lab03.lab.invalid</hostname></host>
+      <port>443/tcp</port>
+      <nvt oid="1.3.6.1.4.1.25623.1.0.444444">
+        <type>nvt</type>
+        <name>Constat repete</name>
+        <family>General</family>
+        <cvss_base>5.0</cvss_base>
+        <refs>
+
+          <ref type="url" id="https://securite.lab.invalid/avis/d-0002"/>
+        </refs>
+        <tags>cvss_base_vector=AV:N/AC:L/Au:N/C:P/I:P/A:P|summary=Seconde occurrence identique.|impact=Impact modere.|solution=Corriger la configuration.|solution_type=VendorFix</tags>
+        <solution type="VendorFix">Corriger la configuration.</solution>
+      </nvt>
+      <threat>Medium</threat>
+      <severity>5.0</severity>
+      <qod><value>80</value><type>remote_banner</type></qod>
+      <description>Seconde observation, meme empreinte</description>
+    </result>
+    <result id="d-0003">
+      <name>Constat distinct</name>
+      <host>10.10.20.13<asset asset_id="a-d-0003"/><hostname>lab03.lab.invalid</hostname></host>
+      <port>22/tcp</port>
+      <nvt oid="1.3.6.1.4.1.25623.1.0.555555">
+        <type>nvt</type>
+        <name>Constat distinct</name>
+        <family>General</family>
+        <cvss_base>6.1</cvss_base>
+        <refs>
+
+          <ref type="url" id="https://securite.lab.invalid/avis/d-0003"/>
+        </refs>
+        <tags>cvss_base_vector=AV:N/AC:L/Au:N/C:P/I:P/A:P|summary=Constat different.|impact=Impact modere.|solution=Corriger la configuration.|solution_type=VendorFix</tags>
+        <solution type="VendorFix">Corriger la configuration.</solution>
+      </nvt>
+      <threat>Medium</threat>
+      <severity>6.1</severity>
+      <qod><value>80</value><type>remote_banner</type></qod>
+      <description>Observation distincte</description>
+    </result>
+    </results>
+  </report>
+</report>

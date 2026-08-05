@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker --version)",
+      "Bash(docker compose *)",
+      "Bash(bun --version)",
+      "PowerShell(bun add *)",
+      "PowerShell(node node_modules/prisma/build/index.js --version 2>&1 | Select-Object -First 15)",
+      "PowerShell(docker compose up *)",
+      "PowerShell(docker info *)",
+      "Bash(node -e ' *)",
+      "Bash(git check-ignore *)",
+      "Bash(node node_modules/prisma/build/index.js migrate dev --name init)",
+      "Bash(docker exec *)",
+      "Bash(node node_modules/prisma/build/index.js generate)",
+      "Bash(bun run *)",
+      "Bash(grep -n \"^export type Scan\\\\|^export interface Scan$\\\\|^  id: string\" src/generated/prisma/models/Scan.ts)",
+      "Bash(node *)",
+      "Bash(bunx playwright *)",
+      "Bash(bunx tsx *)",
+      "Bash(bun -e 'import \"dotenv/config\"; console.log\\(\"via dotenv:\", JSON.stringify\\(process.env.SEED_ADMIN_EMAIL\\), JSON.stringify\\(process.env.SEED_ADMIN_PASSWORD ? \"<set>\" : undefined\\)\\);')",
+      "Bash(bun -e 'console.log\\(\"admin pwd length:\", \\(process.env.SEED_ADMIN_PASSWORD||\"\"\\).length\\)')",
+      "PowerShell(Get-NetTCPConnection *)",
+      "Bash(curl -s --max-time 8 http://127.0.0.1:11434/api/tags)",
+      "Bash(sed -n '/model GeneratedReport/,/^}/p' prisma/schema.prisma)",
+      "Bash(sed -n '/enum ReportType/,/^}/p;/enum ReportStatus/,/^}/p;/enum ReportFormat/,/^}/p' prisma/schema.prisma)",
+      "Bash(bun add *)",
+      "Bash(sed -n '/^enum AiAnalysisStatus/,/^}/p' prisma/schema.prisma)",
+      "Bash(sed -n '/^model RemediationTask/,/^}/p' prisma/schema.prisma)",
+      "Bash(bun audit *)",
+      "Bash(npx playwright *)",
+      "Bash(curl -s -o /dev/null -w \"port 3000 -> %{http_code}\\\\n\" http://127.0.0.1:3000/connexion)",
+      "Bash(powershell -NoProfile -Command 'Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }')",
+      "Bash(curl -s -o /dev/null -w \"3000 -> %{http_code}\\\\n\" http://127.0.0.1:3000/)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://127.0.0.1:3000/)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://127.0.0.1:11434/api/tags)",
+      "Bash(git init *)",
+      "Bash(git add *)"
+    ]
+  }
+}

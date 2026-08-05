@@ -1,0 +1,32 @@
+# Base de données PostgreSQL locale pour le développement de ClevoGuard.
+# Aucun secret réel : les identifiants par défaut ci-dessous servent uniquement
+# au poste de développement et ne doivent jamais être réutilisés en production.
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: clevoguard-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-clevoguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clevoguard_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-clevoguard}
+    # Port hôte 5433 par défaut afin de ne pas entrer en conflit avec une
+    # installation PostgreSQL native qui occuperait déjà le port 5432.
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - clevoguard-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-clevoguard} -d ${POSTGRES_DB:-clevoguard}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  clevoguard-postgres-data:
+    name: clevoguard-postgres-data

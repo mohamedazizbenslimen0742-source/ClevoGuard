@@ -1,0 +1,590 @@
+// ClevoGuard — schéma de persistance (Phase 3).
+//
+// Principes retenus :
+// - Chaque agrégat est rattaché à une Organization, qui définit aussi la portée
+//   des correspondances d'anonymisation.
+// - Finding représente une vulnérabilité logique dédupliquée par empreinte
+//   stable ; FindingOccurrence représente son observation dans un scan donné.
+//   Cette séparation permet la comparaison initial/validation sans se reposer
+//   sur le titre du constat.
+// - Aucune donnée sensible en clair : les correspondances d'anonymisation
+//   stockent un HMAC de recherche et un chiffré AES-256-GCM.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Énumérations
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  ADMIN
+  ANALYST
+  VIEWER
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  DISABLED
+}
+
+enum AssetCriticality {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum AssetStatus {
+  MONITORED
+  ATTENTION
+  OFFLINE
+}
+
+enum ScanType {
+  INITIAL
+  VALIDATION
+}
+
+enum ScanStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ScanSource {
+  OPENVAS_XML
+  OPENVAS_CSV
+}
+
+enum Severity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFO
+}
+
+enum RemediationStatus {
+  NEW
+  ANALYSIS
+  TO_FIX
+  IN_PROGRESS
+  FIXED
+  ACCEPTED
+  FALSE_POSITIVE
+}
+
+enum Priority {
+  URGENT
+  HIGH
+  NORMAL
+  LOW
+}
+
+enum AiAnalysisType {
+  SIMPLE_EXPLANATION
+  TECHNICAL_EXPLANATION
+  BUSINESS_IMPACT
+  REMEDIATION_STEPS
+  PRIORITY_ESTIMATE
+  EXECUTIVE_SUMMARY
+  REMEDIATION_PLAN
+}
+
+enum AiAnalysisStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum ReportType {
+  EXECUTIVE
+  TECHNICAL
+  REMEDIATION
+  COMPARISON
+}
+
+enum ReportStatus {
+  QUEUED
+  READY
+  FAILED
+}
+
+enum ComparisonOutcome {
+  FIXED
+  PERSISTENT
+  NEW
+}
+
+enum SeverityShift {
+  AGGRAVATED
+  IMPROVED
+  UNCHANGED
+}
+
+enum AnonymizationKind {
+  HOST
+  HOSTNAME
+  DOMAIN
+  ASSET
+  USER
+}
+
+enum AuditCategory {
+  AUTH
+  SCAN
+  VULNERABILITY
+  REMEDIATION
+  REPORT
+  ADMINISTRATION
+  SYSTEM
+}
+
+// ---------------------------------------------------------------------------
+// Organisation et identités
+// ---------------------------------------------------------------------------
+
+model Organization {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users       User[]
+  assets      Asset[]
+  scans       Scan[]
+  findings    Finding[]
+  tasks       RemediationTask[]
+  mappings    AnonymizationMapping[]
+  aiAnalyses  AiAnalysis[]
+  comparisons ScanComparison[]
+  reports     GeneratedReport[]
+  auditEvents AuditEvent[]
+}
+
+/// L'adresse e-mail est unique globalement : la connexion se fait sans choisir
+/// d'organisation au préalable.
+model User {
+  id               String     @id @default(cuid())
+  organizationId   String
+  email            String     @unique
+  name             String
+  passwordHash     String
+  role             UserRole   @default(VIEWER)
+  status           UserStatus @default(ACTIVE)
+  failedLoginCount Int        @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
+  lastSeenAt       DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  sessions      Session[]
+  importedScans Scan[]               @relation("ScanImportedBy")
+  ownedTasks    RemediationTask[]
+  comments      RemediationComment[]
+  statusChanges RemediationStatusChange[]
+  auditEvents   AuditEvent[]
+  comparisons   ScanComparison[]
+  reports       GeneratedReport[]
+  validatedAi   AiAnalysis[]
+
+  @@index([organizationId])
+}
+
+/// Session opaque : seul le condensé SHA-256 du jeton est stocké, jamais le
+/// jeton transmis au navigateur.
+model Session {
+  id            String    @id @default(cuid())
+  tokenHash     String    @unique
+  userId        String
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  lastUsedAt    DateTime  @default(now())
+  userAgentHash String?
+  ipHash        String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------------------
+// Périmètre technique
+// ---------------------------------------------------------------------------
+
+model Asset {
+  id             String           @id @default(cuid())
+  organizationId String
+  name           String
+  alias          String
+  ipAlias        String
+  hostnameAlias  String?
+  environment    String
+  os             String
+  criticality    AssetCriticality
+  status         AssetStatus      @default(MONITORED)
+  owner          String
+  riskScore      Int              @default(0)
+  services       String[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  scans           Scan[]
+  findings        Finding[]
+  comparisonItems ScanComparisonItem[]
+  reports         GeneratedReport[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, alias])
+  @@index([organizationId, criticality])
+}
+
+model Scan {
+  id             String     @id @default(cuid())
+  organizationId String
+  assetId        String
+  name           String
+  type           ScanType
+  status         ScanStatus @default(PENDING)
+  source         ScanSource @default(OPENVAS_XML)
+  progress       Int        @default(0)
+  scanStartedAt  DateTime?
+  scanEndedAt    DateTime?
+  importedAt     DateTime   @default(now())
+  importedById   String?
+  importedByName String
+  durationLabel  String?
+  parseWarnings  String[]
+  notes          String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  asset        Asset        @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  importedBy   User?        @relation("ScanImportedBy", fields: [importedById], references: [id], onDelete: SetNull)
+
+  occurrences           FindingOccurrence[]
+  baselineComparisons   ScanComparison[]    @relation("ComparisonBaseline")
+  validationComparisons ScanComparison[]    @relation("ComparisonValidation")
+  aiAnalyses            AiAnalysis[]
+  reports               GeneratedReport[]
+
+  @@index([organizationId, importedAt])
+  @@index([assetId])
+}
+
+/// Vulnérabilité logique dédupliquée. `fingerprint` est calculée à partir de
+/// champs stables (alias d'actif, OID NVT, port, protocole) afin que la
+/// comparaison entre scans ne dépende jamais du seul titre.
+model Finding {
+  id                String            @id @default(cuid())
+  organizationId    String
+  assetId           String
+  fingerprint       String
+  nvtOid            String
+  title             String
+  severity          Severity
+  cvss              Float?
+  cves              String[]
+  port              String
+  protocol          String
+  service           String?
+  description       String
+  evidence          String?
+  businessImpact    String?
+  solution          String?
+  referenceLinks    String[]
+  qod               Int?
+  threat            String?
+  remediationStatus RemediationStatus @default(NEW)
+  priority          Priority          @default(NORMAL)
+  firstDetectedAt   DateTime
+  lastDetectedAt    DateTime
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  asset        Asset        @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  occurrences     FindingOccurrence[]
+  remediationTask RemediationTask?
+  aiAnalyses      AiAnalysis[]
+  comparisonItems ScanComparisonItem[]
+
+  @@unique([organizationId, fingerprint])
+  @@index([organizationId, severity])
+  @@index([organizationId, remediationStatus])
+  @@index([assetId])
+}
+
+/// Observation d'un constat dans un scan précis. Les valeurs de sévérité et de
+/// CVSS sont conservées telles qu'observées lors de ce scan.
+model FindingOccurrence {
+  id         String   @id @default(cuid())
+  scanId     String
+  findingId  String
+  severity   Severity
+  cvss       Float?
+  threat     String?
+  qod        Int?
+  evidence   String?
+  port       String
+  protocol   String
+  detectedAt DateTime
+  createdAt  DateTime @default(now())
+
+  scan    Scan    @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  finding Finding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+  @@unique([scanId, findingId])
+  @@index([findingId])
+}
+
+// ---------------------------------------------------------------------------
+// Remédiation
+// ---------------------------------------------------------------------------
+
+model RemediationTask {
+  id             String            @id @default(cuid())
+  organizationId String
+  findingId      String            @unique
+  title          String
+  ownerId        String?
+  ownerLabel     String?
+  priority       Priority          @default(NORMAL)
+  status         RemediationStatus @default(NEW)
+  dueDate        DateTime?
+  notes          String?
+  closedAt       DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  finding      Finding      @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  owner        User?        @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  comments      RemediationComment[]
+  statusHistory RemediationStatusChange[]
+
+  @@index([organizationId, status])
+  @@index([ownerId])
+}
+
+/// Historique des transitions de statut.
+///
+/// Distinct des commentaires : une transition d'état et une remarque humaine
+/// répondent à des questions différentes, et les confondre rend l'historique
+/// inexploitable pour un audit.
+model RemediationStatusChange {
+  id          String             @id @default(cuid())
+  taskId      String
+  fromStatus  RemediationStatus?
+  toStatus    RemediationStatus
+  changedById String?
+  changedAt   DateTime           @default(now())
+
+  task      RemediationTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  changedBy User?           @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([taskId, changedAt])
+}
+
+model RemediationComment {
+  id          String   @id @default(cuid())
+  taskId      String
+  authorId    String?
+  authorLabel String
+  body        String
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  task   RemediationTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User?           @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([taskId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Anonymisation
+// ---------------------------------------------------------------------------
+
+/// Correspondance déterministe valeur d'origine → alias, par organisation.
+/// `originalValueHmac` permet la recherche sans stocker la valeur en clair ;
+/// `originalValueCipher` conserve la valeur chiffrée (AES-256-GCM) pour
+/// restitution aux seuls utilisateurs autorisés.
+model AnonymizationMapping {
+  id                  String            @id @default(cuid())
+  organizationId      String
+  kind                AnonymizationKind
+  originalValueHmac   String
+  originalValueCipher String
+  originalValueIv     String
+  originalValueTag    String
+  alias               String
+  createdAt           DateTime          @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, kind, originalValueHmac])
+  @@unique([organizationId, alias])
+}
+
+// ---------------------------------------------------------------------------
+// Intelligence artificielle, comparaisons et rapports
+// ---------------------------------------------------------------------------
+
+model AiAnalysis {
+  id             String           @id @default(cuid())
+  organizationId String
+  type           AiAnalysisType
+  status         AiAnalysisStatus @default(PENDING)
+  provider       String
+  model          String
+  findingId      String?
+  scanId         String?
+  promptHash     String
+  payload        Json?
+  errorMessage   String?
+  humanValidated Boolean          @default(false)
+  validatedById  String?
+  generatedAt    DateTime?
+  createdAt      DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  finding      Finding?     @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  scan         Scan?        @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  validatedBy  User?        @relation(fields: [validatedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, type])
+  @@index([findingId])
+}
+
+model ScanComparison {
+  id               String   @id @default(cuid())
+  organizationId   String
+  baselineScanId   String
+  validationScanId String
+  fixedCount       Int      @default(0)
+  persistentCount  Int      @default(0)
+  newCount         Int      @default(0)
+  riskScoreBefore  Int      @default(0)
+  riskScoreAfter   Int      @default(0)
+  remediationRate  Float    @default(0)
+  generatedById    String?
+  createdAt        DateTime @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  baselineScan   Scan         @relation("ComparisonBaseline", fields: [baselineScanId], references: [id], onDelete: Cascade)
+  validationScan Scan         @relation("ComparisonValidation", fields: [validationScanId], references: [id], onDelete: Cascade)
+  generatedBy    User?        @relation(fields: [generatedById], references: [id], onDelete: SetNull)
+
+  items   ScanComparisonItem[]
+  reports GeneratedReport[]
+
+  @@unique([baselineScanId, validationScanId])
+  @@index([organizationId, createdAt])
+}
+
+model ScanComparisonItem {
+  id             String            @id @default(cuid())
+  comparisonId   String
+  findingId      String?
+  assetId        String?
+  title          String
+  severity       Severity
+  outcome        ComparisonOutcome
+  cvssBefore     Float?
+  cvssAfter      Float?
+  severityBefore Severity?
+  severityAfter  Severity?
+  /// Renseigné uniquement pour les constats persistants : un constat corrigé
+  /// ou nouveau n'a pas de sévérité à comparer.
+  severityShift  SeverityShift?
+
+  comparison ScanComparison @relation(fields: [comparisonId], references: [id], onDelete: Cascade)
+  finding    Finding?       @relation(fields: [findingId], references: [id], onDelete: SetNull)
+  asset      Asset?         @relation(fields: [assetId], references: [id], onDelete: SetNull)
+
+  @@index([comparisonId, outcome])
+}
+
+/// Un rapport est un artefact gelé : le document livré ne doit pas changer
+/// lorsque les constats évoluent. `snapshot` fige les données au moment de la
+/// génération, `content` conserve le PDF exact qui a été remis. Régénérer crée
+/// une nouvelle ligne et n'écrase jamais la précédente.
+model GeneratedReport {
+  id             String       @id @default(cuid())
+  organizationId String
+  type           ReportType
+  status         ReportStatus @default(QUEUED)
+  title          String
+  scope          Json
+  snapshot       Json?
+  content        Bytes?
+  checksum       String?
+  fileName       String?
+  pageCount      Int?
+  anonymised     Boolean      @default(true)
+  errorMessage   String?
+  assetId        String?
+  scanId         String?
+  comparisonId   String?
+  generatedById  String?
+  generatedAt    DateTime?
+  createdAt      DateTime     @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  asset        Asset?          @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  scan         Scan?           @relation(fields: [scanId], references: [id], onDelete: SetNull)
+  comparison   ScanComparison? @relation(fields: [comparisonId], references: [id], onDelete: SetNull)
+  generatedBy  User?           @relation(fields: [generatedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, type])
+  @@index([organizationId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Journal d'audit
+// ---------------------------------------------------------------------------
+
+/// Journal en ajout seul. `action` est un code stable exploitable par les
+/// filtres, `label` la formulation française affichée. Aucun contenu de rapport
+/// importé ni identifiant réseau brut ne doit y être écrit.
+model AuditEvent {
+  id             String        @id @default(cuid())
+  organizationId String?
+  actorId        String?
+  actorLabel     String
+  category       AuditCategory
+  action         String
+  label          String
+  targetType     String?
+  targetId       String?
+  ipHash         String?
+  metadata       Json?
+  createdAt      DateTime      @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  actor        User?         @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([actorId])
+  @@index([category, createdAt])
+}

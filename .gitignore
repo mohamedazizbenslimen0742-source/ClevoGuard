@@ -1,0 +1,28 @@
+# dependencies
+/node_modules
+
+# Next.js
+/.next
+/out
+
+# testing
+/coverage
+/playwright-report
+/test-results
+/e2e/.auth
+
+# environment files (example is intentionally tracked)
+.env*
+!.env.example
+
+# generated Prisma client (recreated by `bun run db:generate`)
+/src/generated
+
+# imported OpenVAS reports must never be committed
+*.report.xml
+
+# logs and local tooling
+*.log
+.DS_Store
+Thumbs.db
+*.tsbuildinfo

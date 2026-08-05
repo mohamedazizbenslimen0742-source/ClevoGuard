@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<catalogue>
+  <ouvrage reference="OUV-1">
+    <titre>Ceci est un document XML valide mais sans rapport OpenVAS</titre>
+    <auteur>Bibliotheque du laboratoire</auteur>
+  </ouvrage>
+</catalogue>
